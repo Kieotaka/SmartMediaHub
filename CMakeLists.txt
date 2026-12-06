@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(SmartMediaHub
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Intelligent file manager and media processor"
     LANGUAGES CXX
 )
@@ -58,6 +58,7 @@ if(BUILD_TESTING)
     add_executable(SmartMediaHubTests
         tests/test_main.cpp
         tests/test_media.cpp
+        tests/test_repository.cpp
     )
 
     target_link_libraries(SmartMediaHubTests
