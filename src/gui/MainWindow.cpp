@@ -8,6 +8,9 @@
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Browser.H>
 #include <FL/Fl_File_Chooser.H>
+#include <FL/Fl_Input.H>
+#include <FL/Fl_Choice.H>
+#include <FL/fl_ask.H>
 
 #include <algorithm>
 #include <cctype>
@@ -18,6 +21,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "core/MediaFile.h"
 
@@ -42,26 +46,19 @@ namespace
     {
         const std::string ext = toLower(extension);
 
-        return ext == ".jpg" ||
-               ext == ".jpeg" ||
-               ext == ".png" ||
-               ext == ".bmp" ||
-               ext == ".gif" ||
-               ext == ".webp" ||
-               ext == ".tif" ||
-               ext == ".tiff";
+        return ext == ".jpg" || ext == ".jpeg" ||
+               ext == ".png" || ext == ".bmp" ||
+               ext == ".gif" || ext == ".webp" ||
+               ext == ".tif" || ext == ".tiff";
     }
 
     bool isAudioExtension(const std::string &extension)
     {
         const std::string ext = toLower(extension);
 
-        return ext == ".mp3" ||
-               ext == ".wav" ||
-               ext == ".flac" ||
-               ext == ".ogg" ||
-               ext == ".aac" ||
-               ext == ".m4a" ||
+        return ext == ".mp3" || ext == ".wav" ||
+               ext == ".flac" || ext == ".ogg" ||
+               ext == ".aac" || ext == ".m4a" ||
                ext == ".wma";
     }
 
@@ -69,32 +66,22 @@ namespace
     {
         const std::string ext = toLower(extension);
 
-        return ext == ".mp4" ||
-               ext == ".avi" ||
-               ext == ".mkv" ||
-               ext == ".mov" ||
-               ext == ".wmv" ||
-               ext == ".webm" ||
-               ext == ".mpeg" ||
-               ext == ".mpg";
+        return ext == ".mp4" || ext == ".avi" ||
+               ext == ".mkv" || ext == ".mov" ||
+               ext == ".wmv" || ext == ".webm" ||
+               ext == ".mpeg" || ext == ".mpg";
     }
 
     const char *getMediaType(const std::string &extension)
     {
         if (isPhotoExtension(extension))
-        {
             return "Photo";
-        }
 
         if (isAudioExtension(extension))
-        {
             return "Audio";
-        }
 
         if (isVideoExtension(extension))
-        {
             return "Video";
-        }
 
         return "Other";
     }
@@ -106,22 +93,31 @@ MainWindow::MainWindow()
       status_(nullptr),
       mediaPanel_(nullptr),
       mediaBrowser_(nullptr),
+      searchInput_(nullptr),
+      sortChoice_(nullptr),
+      audioControlsPanel_(nullptr),
+      currentTrackLabel_(nullptr),
+      playButton_(nullptr),
+      pauseButton_(nullptr),
+      resumeButton_(nullptr),
+      stopButton_(nullptr),
+      playlistPanel_(nullptr),
+      playlistBrowser_(nullptr),
+      playlistLibraryBrowser_(nullptr),
+      playlistItemsBrowser_(nullptr),
+      playlistPlayButton_(nullptr),
+      playlistPreviousButton_(nullptr),
+      playlistNextButton_(nullptr),
       activeSection_("All Media")
 {
     window_ = new Fl_Window(
-        1100,
-        700,
-        "Smart Media Hub");
+        1100, 700, "Smart Media Hub");
 
     window_->begin();
 
-    // --------------------------------------------------
     // Header
-    // --------------------------------------------------
-
     Fl_Box *header = new Fl_Box(
-        0, 0, 1100, 75,
-        "SMART MEDIA HUB");
+        0, 0, 1100, 75, "SMART MEDIA HUB");
 
     header->box(FL_FLAT_BOX);
     header->color(0x26354B00);
@@ -129,36 +125,27 @@ MainWindow::MainWindow()
     header->labelfont(FL_BOLD);
     header->labelsize(25);
 
-    // --------------------------------------------------
     // Sidebar
-    // --------------------------------------------------
-
     Fl_Group *sidebar = new Fl_Group(
         0, 75, 220, 565);
 
     sidebar->box(FL_FLAT_BOX);
     sidebar->color(0xE8EDF300);
 
-    const int buttonX = 15;
-    const int buttonWidth = 190;
-    const int buttonHeight = 45;
-    const int buttonGap = 12;
-
-    const char *sections[] =
-        {
-            "All Media",
-            "Photos",
-            "Music",
-            "Videos",
-            "Playlists"};
+    const char *sections[] = {
+        "All Media",
+        "Photos",
+        "Music",
+        "Videos",
+        "Playlists"};
 
     for (int i = 0; i < 5; ++i)
     {
         Fl_Button *button = new Fl_Button(
-            buttonX,
-            105 + i * (buttonHeight + buttonGap),
-            buttonWidth,
-            buttonHeight,
+            15,
+            105 + i * 57,
+            190,
+            45,
             sections[i]);
 
         button->callback(onNavigation, this);
@@ -166,10 +153,7 @@ MainWindow::MainWindow()
 
     sidebar->end();
 
-    // --------------------------------------------------
-    // Default content
-    // --------------------------------------------------
-
+    // Welcome content
     content_ = new Fl_Box(
         245, 100, 830, 500,
         "Welcome to Smart Media Hub!\n\n"
@@ -183,7 +167,7 @@ MainWindow::MainWindow()
         FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
 
     // --------------------------------------------------
-    // Media library panel
+    // Media panel
     // --------------------------------------------------
 
     mediaPanel_ = new Fl_Group(
@@ -192,8 +176,7 @@ MainWindow::MainWindow()
     mediaPanel_->begin();
 
     Fl_Box *mediaTitle = new Fl_Box(
-        260, 100, 800, 45,
-        "ALL MEDIA");
+        260, 100, 800, 45, "ALL MEDIA");
 
     mediaTitle->labelsize(23);
     mediaTitle->labelfont(FL_BOLD);
@@ -208,30 +191,189 @@ MainWindow::MainWindow()
     mediaDescription->align(
         FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
+    searchInput_ = new Fl_Input(
+        260, 185, 480, 35, "Search:");
+
+    searchInput_->align(FL_ALIGN_LEFT);
+    searchInput_->callback(onSearchChanged, this);
+
+    sortChoice_ = new Fl_Choice(
+        770, 185, 290, 35, "Sort:");
+
+    sortChoice_->align(FL_ALIGN_LEFT);
+
+    sortChoice_->add("Name (A-Z)");
+    sortChoice_->add("Name (Z-A)");
+    sortChoice_->add("Size (smallest first)");
+    sortChoice_->add("Size (largest first)");
+    sortChoice_->add("Type");
+
+    sortChoice_->value(0);
+    sortChoice_->callback(onSortChanged, this);
+
     mediaBrowser_ = new Fl_Browser(
-        260, 185, 800, 340);
+        260, 235, 800, 245);
 
     mediaBrowser_->type(FL_HOLD_BROWSER);
     mediaBrowser_->textsize(14);
 
+    // Library actions
     Fl_Button *addMediaButton = new Fl_Button(
-        260, 550, 240, 45,
-        "Add media");
+        260, 490, 240, 40, "Add media");
 
     Fl_Button *refreshMediaButton = new Fl_Button(
-        520, 550, 240, 45,
-        "Refresh library");
+        520, 490, 240, 40, "Refresh library");
 
     Fl_Button *deleteMediaButton = new Fl_Button(
-        780, 550, 280, 45,
-        "Remove from library");
+        780, 490, 280, 40, "Remove from library");
 
     addMediaButton->callback(onAddMedia, this);
     refreshMediaButton->callback(onRefreshMedia, this);
     deleteMediaButton->callback(onDeleteMedia, this);
 
+    // --------------------------------------------------
+    // Audio player controls
+    // --------------------------------------------------
+
+    audioControlsPanel_ = new Fl_Group(
+        260, 535, 800, 70);
+
+    audioControlsPanel_->begin();
+
+    currentTrackLabel_ = new Fl_Box(
+        260, 535, 800, 22,
+        "No track selected");
+
+    currentTrackLabel_->labelsize(13);
+    currentTrackLabel_->align(
+        FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    playButton_ = new Fl_Button(
+        260, 560, 185, 38, "Play");
+
+    pauseButton_ = new Fl_Button(
+        455, 560, 185, 38, "Pause");
+
+    resumeButton_ = new Fl_Button(
+        650, 560, 185, 38, "Resume");
+
+    stopButton_ = new Fl_Button(
+        845, 560, 215, 38, "Stop");
+
+    playButton_->callback(onPlay, this);
+    pauseButton_->callback(onPause, this);
+    resumeButton_->callback(onResume, this);
+    stopButton_->callback(onStop, this);
+
+    audioControlsPanel_->end();
+    audioControlsPanel_->hide();
+
     mediaPanel_->end();
     mediaPanel_->hide();
+
+    // --------------------------------------------------
+    // Playlist panel
+    // --------------------------------------------------
+
+    playlistPanel_ = new Fl_Group(
+        245, 95, 835, 525);
+
+    playlistPanel_->begin();
+
+    Fl_Box *playlistTitle = new Fl_Box(
+        260, 100, 800, 40, "PLAYLISTS");
+
+    playlistTitle->labelsize(23);
+    playlistTitle->labelfont(FL_BOLD);
+    playlistTitle->align(
+        FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    // Playlists list
+    Fl_Box *playlistsLabel = new Fl_Box(
+        260, 145, 230, 25, "Your playlists");
+
+    playlistsLabel->labelfont(FL_BOLD);
+    playlistsLabel->align(
+        FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    playlistBrowser_ = new Fl_Browser(
+        260, 175, 230, 300);
+
+    playlistBrowser_->type(FL_HOLD_BROWSER);
+    playlistBrowser_->textsize(13);
+    playlistBrowser_->callback(onPlaylistSelected, this);
+
+    // Available media
+    Fl_Box *libraryLabel = new Fl_Box(
+        505, 145, 250, 25, "Media library");
+
+    libraryLabel->labelfont(FL_BOLD);
+    libraryLabel->align(
+        FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    playlistLibraryBrowser_ = new Fl_Browser(
+        505, 175, 250, 300);
+
+    playlistLibraryBrowser_->type(FL_HOLD_BROWSER);
+    playlistLibraryBrowser_->textsize(12);
+
+    // Playlist contents
+    Fl_Box *itemsLabel = new Fl_Box(
+        770, 145, 290, 25, "Playlist contents");
+
+    itemsLabel->labelfont(FL_BOLD);
+    itemsLabel->align(
+        FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    playlistItemsBrowser_ = new Fl_Browser(
+        770, 175, 290, 300);
+
+    playlistItemsBrowser_->type(FL_HOLD_BROWSER);
+    playlistItemsBrowser_->textsize(12);
+
+    // Playlist management buttons
+    Fl_Button *createPlaylistButton = new Fl_Button(
+        260, 495, 230, 40, "Create playlist");
+
+    Fl_Button *deletePlaylistButton = new Fl_Button(
+        260, 545, 230, 40, "Delete playlist");
+
+    Fl_Button *addToPlaylistButton = new Fl_Button(
+        505, 495, 250, 40, "Add selected media");
+
+    Fl_Button *refreshPlaylistsButton = new Fl_Button(
+        505, 545, 250, 40, "Refresh");
+
+    Fl_Button *removeFromPlaylistButton = new Fl_Button(
+        770, 495, 290, 40, "Remove from playlist");
+
+    createPlaylistButton->callback(onCreatePlaylist, this);
+    deletePlaylistButton->callback(onDeletePlaylist, this);
+    addToPlaylistButton->callback(onAddToPlaylist, this);
+    refreshPlaylistsButton->callback(onRefreshPlaylists, this);
+    removeFromPlaylistButton->callback(onRemoveFromPlaylist, this);
+
+    // Playlist playback buttons
+    playlistPlayButton_ = new Fl_Button(
+        770, 545, 90, 40, "Play");
+
+    playlistPreviousButton_ = new Fl_Button(
+        870, 545, 90, 40, "Previous");
+
+    playlistNextButton_ = new Fl_Button(
+        970, 545, 90, 40, "Next");
+
+    playlistPlayButton_->callback(
+        onPlayPlaylistTrack, this);
+
+    playlistPreviousButton_->callback(
+        onPreviousPlaylistTrack, this);
+
+    playlistNextButton_->callback(
+        onNextPlaylistTrack, this);
+
+    playlistPanel_->end();
+    playlistPanel_->hide();
 
     // --------------------------------------------------
     // Status bar
@@ -275,6 +417,10 @@ MainWindow::MainWindow()
                 std::make_unique<MediaRepository>(
                     *database_);
 
+            playlistRepository_ =
+                std::make_unique<PlaylistRepository>(
+                    *database_);
+
             updateStatus(
                 "Connected to PostgreSQL database.");
 
@@ -282,6 +428,7 @@ MainWindow::MainWindow()
         }
         catch (const std::exception &error)
         {
+            playlistRepository_.reset();
             mediaRepository_.reset();
             database_.reset();
 
@@ -296,6 +443,7 @@ MainWindow::MainWindow()
 
 MainWindow::~MainWindow()
 {
+    audioPlayer_.shutdown();
     delete window_;
 }
 
@@ -316,40 +464,47 @@ void MainWindow::onNavigation(
 void MainWindow::showSection(const char *section)
 {
     if (section == nullptr)
-    {
         return;
-    }
 
     activeSection_ = section;
 
     content_->hide();
     mediaPanel_->hide();
+    playlistPanel_->hide();
+    audioControlsPanel_->hide();
 
     if (activeSection_ == "Playlists")
     {
-        content_->copy_label(
-            "PLAYLISTS\n\n"
-            "Create and manage your music and video playlists.\n\n"
-            "Playlist management will be added in the next stage.");
-
-        content_->show();
-
-        updateStatus("Playlist section");
+        playlistPanel_->show();
+        refreshPlaylistList();
+        updateStatus("Playlist management");
     }
-    else
+    else if (
+        activeSection_ == "All Media" ||
+        activeSection_ == "Photos" ||
+        activeSection_ == "Music" ||
+        activeSection_ == "Videos")
     {
         mediaPanel_->show();
 
-        refreshMediaList();
+        if (activeSection_ == "Music")
+            audioControlsPanel_->show();
 
-        updateStatus(activeSection_.c_str());
+        refreshMediaList();
+    }
+    else
+    {
+        content_->copy_label(
+            "Welcome to Smart Media Hub!");
+
+        content_->show();
     }
 
     window_->redraw();
 }
 
 // --------------------------------------------------
-// Media filtering
+// Section filtering
 // --------------------------------------------------
 
 bool MainWindow::matchesCurrentFilter(
@@ -359,30 +514,420 @@ bool MainWindow::matchesCurrentFilter(
         record.file.getExtension();
 
     if (activeSection_ == "All Media")
-    {
         return true;
-    }
 
     if (activeSection_ == "Photos")
-    {
         return isPhotoExtension(extension);
-    }
 
     if (activeSection_ == "Music")
-    {
         return isAudioExtension(extension);
-    }
 
     if (activeSection_ == "Videos")
-    {
         return isVideoExtension(extension);
-    }
 
     return false;
 }
 
 // --------------------------------------------------
-// Add media
+// Search filtering
+// --------------------------------------------------
+
+bool MainWindow::matchesSearch(
+    const MediaRecord &record) const
+{
+    if (searchInput_ == nullptr)
+        return true;
+
+    const char *inputValue = searchInput_->value();
+
+    if (inputValue == nullptr ||
+        std::string(inputValue).empty())
+    {
+        return true;
+    }
+
+    const std::string query =
+        toLower(inputValue);
+
+    const std::string fileName =
+        toLower(record.file.getName());
+
+    return fileName.find(query) != std::string::npos;
+}
+
+void MainWindow::onSearchChanged(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    mainWindow->refreshMediaList();
+}
+
+void MainWindow::onSortChanged(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    mainWindow->refreshMediaList();
+}
+
+// --------------------------------------------------
+// Audio player
+// --------------------------------------------------
+
+void MainWindow::onPlay(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    mainWindow->playSelectedTrack();
+}
+
+void MainWindow::playSelectedTrack()
+{
+    if (activeSection_ != "Music")
+    {
+        updateStatus(
+            "Open the Music section to play audio.");
+        return;
+    }
+
+    const int selected =
+        mediaBrowser_->value();
+
+    if (selected <= 0 ||
+        static_cast<std::size_t>(selected) >
+            mediaRecords_.size())
+    {
+        updateStatus(
+            "Select a music file first.");
+        return;
+    }
+
+    const MediaRecord &record =
+        mediaRecords_.at(
+            static_cast<std::size_t>(selected - 1));
+
+    if (!isAudioExtension(record.file.getExtension()))
+    {
+        updateStatus(
+            "The selected file is not an audio file.");
+        return;
+    }
+
+    const std::string filePath =
+        record.file.getPath();
+
+    try
+    {
+        if (!std::filesystem::exists(filePath) ||
+            !std::filesystem::is_regular_file(filePath))
+        {
+            updateStatus(
+                "Audio file does not exist on disk.");
+            return;
+        }
+
+        if (!audioPlayer_.isInitialized())
+        {
+            if (!audioPlayer_.initialize())
+            {
+                const std::string message =
+                    "Audio initialization failed: " +
+                    audioPlayer_.getLastError();
+
+                updateStatus(message.c_str());
+                return;
+            }
+        }
+
+        if (!audioPlayer_.load(filePath))
+        {
+            const std::string message =
+                "Failed to load audio: " +
+                audioPlayer_.getLastError();
+
+            updateStatus(message.c_str());
+            return;
+        }
+
+        if (!audioPlayer_.play())
+        {
+            const std::string message =
+                "Playback failed: " +
+                audioPlayer_.getLastError();
+
+            updateStatus(message.c_str());
+            return;
+        }
+
+        const std::string label =
+            "Now playing: " + record.file.getName();
+
+        currentTrackLabel_->copy_label(label.c_str());
+        currentTrackLabel_->redraw();
+
+        const std::string message =
+            "Playing: " + record.file.getName();
+
+        updateStatus(message.c_str());
+    }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Audio playback error: ") +
+            error.what();
+
+        updateStatus(message.c_str());
+    }
+}
+
+void MainWindow::onPause(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->audioPlayer_.isInitialized())
+    {
+        mainWindow->updateStatus(
+            "No audio is currently loaded.");
+        return;
+    }
+
+    if (!mainWindow->audioPlayer_.isPlaying())
+    {
+        mainWindow->updateStatus(
+            "Audio is not currently playing.");
+        return;
+    }
+
+    mainWindow->audioPlayer_.pause();
+
+    mainWindow->updateStatus(
+        "Playback paused.");
+}
+
+void MainWindow::onResume(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->audioPlayer_.isInitialized() ||
+        !mainWindow->audioPlayer_.isPaused())
+    {
+        mainWindow->updateStatus(
+            "There is no paused track to resume.");
+        return;
+    }
+
+    mainWindow->audioPlayer_.resume();
+
+    mainWindow->updateStatus(
+        "Playback resumed.");
+}
+
+void MainWindow::onStop(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->audioPlayer_.isInitialized())
+    {
+        mainWindow->updateStatus(
+            "No audio is currently loaded.");
+        return;
+    }
+
+    mainWindow->audioPlayer_.stop();
+
+    mainWindow->currentTrackLabel_->copy_label(
+        "Playback stopped");
+
+    mainWindow->currentTrackLabel_->redraw();
+
+    mainWindow->updateStatus(
+        "Playback stopped.");
+}
+
+// --------------------------------------------------
+// Playlist playback
+// --------------------------------------------------
+
+void MainWindow::onPlayPlaylistTrack(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    int selected =
+        mainWindow->playlistItemsBrowser_->value();
+
+    if (selected <= 0)
+        selected = 1;
+
+    mainWindow->playPlaylistTrack(selected - 1);
+}
+
+void MainWindow::onPreviousPlaylistTrack(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (mainWindow->playlistItems_.empty())
+    {
+        mainWindow->updateStatus(
+            "The playlist is empty.");
+        return;
+    }
+
+    int index =
+        mainWindow->currentPlaylistTrackIndex_;
+
+    if (index <= 0)
+        index = static_cast<int>(
+                    mainWindow->playlistItems_.size()) -
+                1;
+    else
+        --index;
+
+    mainWindow->playPlaylistTrack(index);
+}
+
+void MainWindow::onNextPlaylistTrack(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (mainWindow->playlistItems_.empty())
+    {
+        mainWindow->updateStatus(
+            "The playlist is empty.");
+        return;
+    }
+
+    int index =
+        mainWindow->currentPlaylistTrackIndex_ + 1;
+
+    if (index >= static_cast<int>(
+                     mainWindow->playlistItems_.size()))
+    {
+        index = 0;
+    }
+
+    mainWindow->playPlaylistTrack(index);
+}
+
+void MainWindow::playPlaylistTrack(int index)
+{
+    if (playlistItems_.empty())
+    {
+        updateStatus("The playlist is empty.");
+        return;
+    }
+
+    if (index < 0 ||
+        index >= static_cast<int>(playlistItems_.size()))
+    {
+        updateStatus("Invalid playlist track.");
+        return;
+    }
+
+    const MediaRecord &record =
+        playlistItems_[static_cast<std::size_t>(index)];
+
+    if (!isAudioExtension(record.file.getExtension()))
+    {
+        updateStatus(
+            "Selected playlist item is not an audio file.");
+        return;
+    }
+
+    const std::string filePath =
+        record.file.getPath();
+
+    try
+    {
+        if (!std::filesystem::exists(filePath) ||
+            !std::filesystem::is_regular_file(filePath))
+        {
+            updateStatus(
+                "Audio file does not exist on disk.");
+            return;
+        }
+
+        if (!audioPlayer_.isInitialized())
+        {
+            if (!audioPlayer_.initialize())
+            {
+                const std::string message =
+                    "Audio initialization failed: " +
+                    audioPlayer_.getLastError();
+
+                updateStatus(message.c_str());
+                return;
+            }
+        }
+
+        if (!audioPlayer_.load(filePath))
+        {
+            const std::string message =
+                "Failed to load playlist track: " +
+                audioPlayer_.getLastError();
+
+            updateStatus(message.c_str());
+            return;
+        }
+
+        if (!audioPlayer_.play())
+        {
+            const std::string message =
+                "Playback failed: " +
+                audioPlayer_.getLastError();
+
+            updateStatus(message.c_str());
+            return;
+        }
+
+        currentPlaylistTrackIndex_ = index;
+
+        playlistItemsBrowser_->value(index + 1);
+        playlistItemsBrowser_->redraw();
+
+        const std::string message =
+            "Playing playlist track: " +
+            record.file.getName();
+
+        updateStatus(message.c_str());
+    }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Playlist playback error: ") +
+            error.what();
+
+        updateStatus(message.c_str());
+    }
+}
+
+// --------------------------------------------------
+// Add media to library
 // --------------------------------------------------
 
 void MainWindow::onAddMedia(
@@ -396,22 +941,18 @@ void MainWindow::onAddMedia(
     {
         mainWindow->updateStatus(
             "Database is not connected.");
-
         return;
     }
 
     Fl_File_Chooser chooser(
-        ".",
-        "*",
+        ".", "*",
         Fl_File_Chooser::SINGLE,
         "Select media file");
 
     chooser.show();
 
     while (chooser.shown())
-    {
         Fl::wait();
-    }
 
     const char *selectedPath = chooser.value();
 
@@ -419,7 +960,6 @@ void MainWindow::onAddMedia(
     {
         mainWindow->updateStatus(
             "Media selection cancelled.");
-
         return;
     }
 
@@ -432,7 +972,6 @@ void MainWindow::onAddMedia(
         {
             mainWindow->updateStatus(
                 "Selected path is not a regular file.");
-
             return;
         }
 
@@ -494,7 +1033,6 @@ void MainWindow::onDeleteMedia(
     {
         mainWindow->updateStatus(
             "Database is not connected.");
-
         return;
     }
 
@@ -507,7 +1045,6 @@ void MainWindow::onDeleteMedia(
     {
         mainWindow->updateStatus(
             "Select a media file first.");
-
         return;
     }
 
@@ -546,7 +1083,7 @@ void MainWindow::onDeleteMedia(
 }
 
 // --------------------------------------------------
-// Load media library
+// Load, filter and sort media library
 // --------------------------------------------------
 
 void MainWindow::refreshMediaList()
@@ -558,7 +1095,6 @@ void MainWindow::refreshMediaList()
     {
         updateStatus(
             "Media library unavailable: database is not connected.");
-
         return;
     }
 
@@ -570,12 +1106,77 @@ void MainWindow::refreshMediaList()
         for (const MediaRecord &record : allRecords)
         {
             if (!matchesCurrentFilter(record))
-            {
                 continue;
-            }
+
+            if (!matchesSearch(record))
+                continue;
 
             mediaRecords_.push_back(record);
+        }
 
+        const int sortMode =
+            sortChoice_ != nullptr
+                ? sortChoice_->value()
+                : 0;
+
+        std::stable_sort(
+            mediaRecords_.begin(),
+            mediaRecords_.end(),
+            [sortMode](const MediaRecord &a,
+                       const MediaRecord &b)
+            {
+                const std::string nameA =
+                    toLower(a.file.getName());
+
+                const std::string nameB =
+                    toLower(b.file.getName());
+
+                switch (sortMode)
+                {
+                case 0:
+                    return nameA < nameB;
+
+                case 1:
+                    return nameA > nameB;
+
+                case 2:
+                    return a.file.getSize() <
+                           b.file.getSize();
+
+                case 3:
+                    return a.file.getSize() >
+                           b.file.getSize();
+
+                case 4:
+                {
+                    const std::string typeA =
+                        getMediaType(a.file.getExtension());
+
+                    const std::string typeB =
+                        getMediaType(b.file.getExtension());
+
+                    if (typeA != typeB)
+                        return typeA < typeB;
+
+                    const std::string extA =
+                        toLower(a.file.getExtension());
+
+                    const std::string extB =
+                        toLower(b.file.getExtension());
+
+                    if (extA != extB)
+                        return extA < extB;
+
+                    return nameA < nameB;
+                }
+
+                default:
+                    return nameA < nameB;
+                }
+            });
+
+        for (const MediaRecord &record : mediaRecords_)
+        {
             std::ostringstream item;
 
             item << record.file.getName()
@@ -590,22 +1191,12 @@ void MainWindow::refreshMediaList()
             mediaBrowser_->add(item.str().c_str());
         }
 
-        if (mediaRecords_.empty())
-        {
-            const std::string message =
-                "No files in section: " + activeSection_;
+        const std::string message =
+            activeSection_ + ": " +
+            std::to_string(mediaRecords_.size()) +
+            " file(s)";
 
-            updateStatus(message.c_str());
-        }
-        else
-        {
-            const std::string message =
-                activeSection_ + ": " +
-                std::to_string(mediaRecords_.size()) +
-                " file(s)";
-
-            updateStatus(message.c_str());
-        }
+        updateStatus(message.c_str());
 
         mediaBrowser_->redraw();
     }
@@ -617,6 +1208,403 @@ void MainWindow::refreshMediaList()
 
         updateStatus(message.c_str());
     }
+}
+
+// --------------------------------------------------
+// Playlist list
+// --------------------------------------------------
+
+void MainWindow::refreshPlaylistList()
+{
+    playlistBrowser_->clear();
+    playlistLibraryBrowser_->clear();
+    playlistItemsBrowser_->clear();
+
+    playlistRecords_.clear();
+    playlistLibraryRecords_.clear();
+    playlistItems_.clear();
+
+    selectedPlaylistId_ = 0;
+    currentPlaylistTrackIndex_ = -1;
+
+    if (!playlistRepository_ || !mediaRepository_)
+    {
+        updateStatus("Database is not connected.");
+        return;
+    }
+
+    try
+    {
+        playlistRecords_ =
+            playlistRepository_->getAll();
+
+        for (const PlaylistRecord &playlist : playlistRecords_)
+        {
+            std::ostringstream item;
+
+            item << playlist.name
+                 << " ("
+                 << playlist.itemCount
+                 << ")";
+
+            playlistBrowser_->add(item.str().c_str());
+        }
+
+        playlistLibraryRecords_ =
+            mediaRepository_->getAllRecords();
+
+        for (const MediaRecord &record : playlistLibraryRecords_)
+        {
+            std::ostringstream item;
+
+            item << record.file.getName()
+                 << " | "
+                 << getMediaType(record.file.getExtension());
+
+            playlistLibraryBrowser_->add(item.str().c_str());
+        }
+
+        if (!playlistRecords_.empty())
+        {
+            playlistBrowser_->value(1);
+            selectedPlaylistId_ =
+                playlistRecords_[0].id;
+
+            refreshPlaylistItems();
+        }
+
+        const std::string message =
+            "Playlists: " +
+            std::to_string(playlistRecords_.size()) +
+            " | Library files: " +
+            std::to_string(playlistLibraryRecords_.size());
+
+        updateStatus(message.c_str());
+    }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Failed to load playlists: ") +
+            error.what();
+
+        updateStatus(message.c_str());
+    }
+}
+
+// --------------------------------------------------
+// Playlist selection
+// --------------------------------------------------
+
+void MainWindow::onPlaylistSelected(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    const int selected =
+        mainWindow->playlistBrowser_->value();
+
+    if (selected <= 0 ||
+        static_cast<std::size_t>(selected) >
+            mainWindow->playlistRecords_.size())
+    {
+        mainWindow->selectedPlaylistId_ = 0;
+        mainWindow->playlistItems_.clear();
+        mainWindow->playlistItemsBrowser_->clear();
+        mainWindow->currentPlaylistTrackIndex_ = -1;
+        return;
+    }
+
+    mainWindow->selectedPlaylistId_ =
+        mainWindow->playlistRecords_[static_cast<std::size_t>(selected - 1)].id;
+
+    mainWindow->currentPlaylistTrackIndex_ = -1;
+
+    mainWindow->refreshPlaylistItems();
+}
+
+// --------------------------------------------------
+// Playlist contents
+// --------------------------------------------------
+
+void MainWindow::refreshPlaylistItems()
+{
+    playlistItemsBrowser_->clear();
+    playlistItems_.clear();
+    currentPlaylistTrackIndex_ = -1;
+
+    if (!playlistRepository_ ||
+        selectedPlaylistId_ <= 0)
+    {
+        return;
+    }
+
+    try
+    {
+        playlistItems_ =
+            playlistRepository_->getItems(
+                selectedPlaylistId_);
+
+        for (const MediaRecord &record : playlistItems_)
+        {
+            std::ostringstream item;
+
+            item << record.file.getName()
+                 << " | "
+                 << getMediaType(record.file.getExtension());
+
+            playlistItemsBrowser_->add(item.str().c_str());
+        }
+
+        playlistItemsBrowser_->redraw();
+    }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Failed to load playlist contents: ") +
+            error.what();
+
+        updateStatus(message.c_str());
+    }
+}
+
+// --------------------------------------------------
+// Create playlist
+// --------------------------------------------------
+
+void MainWindow::onCreatePlaylist(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->playlistRepository_)
+    {
+        mainWindow->updateStatus(
+            "Database is not connected.");
+        return;
+    }
+
+    const char *name =
+        fl_input("Enter playlist name:");
+
+    if (name == nullptr)
+        return;
+
+    if (std::string(name).empty())
+    {
+        mainWindow->updateStatus(
+            "Playlist name cannot be empty.");
+        return;
+    }
+
+    try
+    {
+        mainWindow->playlistRepository_->create(name);
+
+        mainWindow->refreshPlaylistList();
+
+        mainWindow->updateStatus(
+            "Playlist created successfully.");
+    }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Failed to create playlist: ") +
+            error.what();
+
+        mainWindow->updateStatus(message.c_str());
+    }
+}
+
+// --------------------------------------------------
+// Delete playlist
+// --------------------------------------------------
+
+void MainWindow::onDeletePlaylist(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->playlistRepository_)
+        return;
+
+    if (mainWindow->selectedPlaylistId_ <= 0)
+    {
+        mainWindow->updateStatus(
+            "Select a playlist first.");
+        return;
+    }
+
+    const int answer =
+        fl_choice(
+            "Delete the selected playlist?",
+            "Cancel",
+            "Delete",
+            nullptr);
+
+    if (answer != 1)
+        return;
+
+    try
+    {
+        const bool removed =
+            mainWindow->playlistRepository_->removePlaylist(
+                mainWindow->selectedPlaylistId_);
+
+        mainWindow->refreshPlaylistList();
+
+        mainWindow->updateStatus(
+            removed
+                ? "Playlist deleted."
+                : "Playlist was not found.");
+    }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Failed to delete playlist: ") +
+            error.what();
+
+        mainWindow->updateStatus(message.c_str());
+    }
+}
+
+// --------------------------------------------------
+// Add media to playlist
+// --------------------------------------------------
+
+void MainWindow::onAddToPlaylist(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->playlistRepository_)
+        return;
+
+    if (mainWindow->selectedPlaylistId_ <= 0)
+    {
+        mainWindow->updateStatus(
+            "Select a playlist first.");
+        return;
+    }
+
+    const int selected =
+        mainWindow->playlistLibraryBrowser_->value();
+
+    if (selected <= 0 ||
+        static_cast<std::size_t>(selected) >
+            mainWindow->playlistLibraryRecords_.size())
+    {
+        mainWindow->updateStatus(
+            "Select a media file from the library.");
+        return;
+    }
+
+    try
+    {
+        const MediaRecord &record =
+            mainWindow->playlistLibraryRecords_[static_cast<std::size_t>(selected - 1)];
+
+        const bool added =
+            mainWindow->playlistRepository_->addMedia(
+                mainWindow->selectedPlaylistId_,
+                record.id);
+
+        mainWindow->refreshPlaylistList();
+
+        mainWindow->updateStatus(
+            added
+                ? "Media added to playlist."
+                : "This media is already in the playlist.");
+    }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Failed to add media to playlist: ") +
+            error.what();
+
+        mainWindow->updateStatus(message.c_str());
+    }
+}
+
+// --------------------------------------------------
+// Remove media from playlist
+// --------------------------------------------------
+
+void MainWindow::onRemoveFromPlaylist(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->playlistRepository_)
+        return;
+
+    if (mainWindow->selectedPlaylistId_ <= 0)
+    {
+        mainWindow->updateStatus(
+            "Select a playlist first.");
+        return;
+    }
+
+    const int selected =
+        mainWindow->playlistItemsBrowser_->value();
+
+    if (selected <= 0 ||
+        static_cast<std::size_t>(selected) >
+            mainWindow->playlistItems_.size())
+    {
+        mainWindow->updateStatus(
+            "Select a media file in the playlist.");
+        return;
+    }
+
+    try
+    {
+        const MediaRecord &record =
+            mainWindow->playlistItems_[static_cast<std::size_t>(selected - 1)];
+
+        const bool removed =
+            mainWindow->playlistRepository_->removeMedia(
+                mainWindow->selectedPlaylistId_,
+                record.id);
+
+        mainWindow->refreshPlaylistList();
+
+        mainWindow->updateStatus(
+            removed
+                ? "Media removed from playlist."
+                : "Media was not found in playlist.");
+    }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Failed to remove media from playlist: ") +
+            error.what();
+
+        mainWindow->updateStatus(message.c_str());
+    }
+}
+
+// --------------------------------------------------
+// Refresh playlists
+// --------------------------------------------------
+
+void MainWindow::onRefreshPlaylists(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    mainWindow->refreshPlaylistList();
 }
 
 // --------------------------------------------------
@@ -636,6 +1624,5 @@ void MainWindow::updateStatus(const char *message)
 int MainWindow::run()
 {
     window_->show();
-
     return Fl::run();
 }

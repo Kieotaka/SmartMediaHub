@@ -22,7 +22,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(FLTK REQUIRED)
 
 find_package(PkgConfig REQUIRED)
+
 pkg_check_modules(PQXX REQUIRED IMPORTED_TARGET libpqxx)
+
+pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+
+pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
 
 find_package(GTest REQUIRED)
 
@@ -37,7 +42,6 @@ if(NOT ODB_COMPILER)
 endif()
 
 find_library(ODB_LIBRARY NAMES odb)
-
 find_library(ODB_PGSQL_LIBRARY NAMES odb-pgsql)
 
 if(NOT ODB_LIBRARY)
@@ -110,8 +114,10 @@ add_library(smh_core
 
     src/database/Database.cpp
     src/database/MediaRepository.cpp
+    src/database/PlaylistRepository.cpp
 
     src/equipment/Equipment.cpp
+
     ${ODB_GENERATED_SOURCE}
 )
 
@@ -138,6 +144,7 @@ target_link_libraries(smh_core
 add_executable(SmartMediaHub
     src/main.cpp
     src/gui/MainWindow.cpp
+    src/audio/AudioPlayer.cpp
 )
 
 target_include_directories(SmartMediaHub
@@ -150,6 +157,8 @@ target_link_libraries(SmartMediaHub
     PRIVATE
         smh_core
         ${FLTK_LIBRARIES}
+        PkgConfig::SDL2
+        PkgConfig::SDL2_MIXER
 )
 
 # --------------------------------------------------
@@ -164,6 +173,7 @@ add_executable(smh_tests
     tests/test_repository.cpp
     tests/test_task_manager.cpp
     tests/test_media_repository.cpp
+    tests/test_playlist_repository.cpp
 )
 
 target_include_directories(smh_tests
@@ -197,12 +207,28 @@ target_link_libraries(smh_database_test
 # --------------------------------------------------
 # Build information
 # --------------------------------------------------
+add_executable(smh_audio_test
+    tests/test_audio_player.cpp
+    src/audio/AudioPlayer.cpp
+)
 
+target_include_directories(smh_audio_test
+    PRIVATE
+        ${PROJECT_SOURCE_DIR}/include
+)
+
+target_link_libraries(smh_audio_test
+    PRIVATE
+        PkgConfig::SDL2
+        PkgConfig::SDL2_MIXER
+)
 message(STATUS "----------------------------------------")
 message(STATUS "Smart Media Hub version: ${PROJECT_VERSION}")
 message(STATUS "C++ standard: ${CMAKE_CXX_STANDARD}")
 message(STATUS "FLTK found")
 message(STATUS "libpqxx found: ${PQXX_VERSION}")
+message(STATUS "SDL2 found: ${SDL2_VERSION}")
+message(STATUS "SDL2_mixer found: ${SDL2_MIXER_VERSION}")
 message(STATUS "Google Test found")
 message(STATUS "ODB integration enabled")
 message(STATUS "----------------------------------------")
