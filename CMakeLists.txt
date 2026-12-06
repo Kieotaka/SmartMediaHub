@@ -1,28 +1,44 @@
 
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.16)
 
 project(SmartMediaHub
-    VERSION 0.3.0
-    DESCRIPTION "Intelligent file manager and media processor"
+    VERSION 0.6.0
+    DESCRIPTION "Smart Media Hub - Media Library Management System"
     LANGUAGES C CXX
 )
+
+# --------------------------------------------------
+# C++ standard
+# --------------------------------------------------
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-include(CTest)
+# --------------------------------------------------
+# Dependencies
+# --------------------------------------------------
 
-# FLTK
 find_package(FLTK REQUIRED)
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PQXX REQUIRED IMPORTED_TARGET libpqxx)
+
+find_package(GTest REQUIRED)
+
+# --------------------------------------------------
 # Core library
+# --------------------------------------------------
+
 add_library(smh_core
     src/core/AppInfo.cpp
     src/core/MediaFile.cpp
     src/core/Playlist.cpp
+
     src/tasks/Task.cpp
     src/tasks/TaskManager.cpp
+
+    src/database/Database.cpp
 )
 
 target_include_directories(smh_core
@@ -30,7 +46,15 @@ target_include_directories(smh_core
         ${PROJECT_SOURCE_DIR}/include
 )
 
-# Main GUI application
+target_link_libraries(smh_core
+    PUBLIC
+        PkgConfig::PQXX
+)
+
+# --------------------------------------------------
+# Main application
+# --------------------------------------------------
+
 add_executable(SmartMediaHub
     src/main.cpp
     src/gui/MainWindow.cpp
@@ -48,45 +72,48 @@ target_link_libraries(SmartMediaHub
         ${FLTK_LIBRARIES}
 )
 
-# Compiler warnings
-if(MSVC)
-    target_compile_options(smh_core PRIVATE /W4)
-    target_compile_options(SmartMediaHub PRIVATE /W4)
-else()
-    target_compile_options(smh_core PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-
-    target_compile_options(SmartMediaHub PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
-endif()
-
+# --------------------------------------------------
 # Tests
-if(BUILD_TESTING)
-    include(FetchContent)
+# --------------------------------------------------
 
-    FetchContent_Declare(
-        googletest
-        URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.zip
-    )
+enable_testing()
 
-    FetchContent_MakeAvailable(googletest)
+add_executable(smh_tests
+    tests/test_main.cpp
+    tests/test_media.cpp
+    tests/test_repository.cpp
+    tests/test_task_manager.cpp
+)
 
-    add_executable(SmartMediaHubTests
-        tests/test_main.cpp
-        tests/test_media.cpp
-        tests/test_repository.cpp
-        tests/test_task_manager.cpp
-    )
+target_include_directories(smh_tests
+    PRIVATE
+        ${PROJECT_SOURCE_DIR}/include
+)
 
-    target_link_libraries(SmartMediaHubTests
-        PRIVATE
-            smh_core
-            GTest::gtest_main
-    )
+target_link_libraries(smh_tests
+    PRIVATE
+        smh_core
+        GTest::gtest_main
+)
 
-    include(GoogleTest)
+include(GoogleTest)
 
-    gtest_discover_tests(SmartMediaHubTests)
-endif()
+gtest_discover_tests(smh_tests)
+
+# --------------------------------------------------
+# Build information
+# --------------------------------------------------
+
+message(STATUS "Smart Media Hub version: ${PROJECT_VERSION}")
+message(STATUS "C++ standard: ${CMAKE_CXX_STANDARD}")
+message(STATUS "FLTK found")
+message(STATUS "libpqxx found: ${PQXX_VERSION}")
+message(STATUS "Google Test found")
+add_executable(smh_database_test
+    tests/test_database_connection.cpp
+)
+
+target_link_libraries(smh_database_test
+    PRIVATE
+        smh_core
+)
