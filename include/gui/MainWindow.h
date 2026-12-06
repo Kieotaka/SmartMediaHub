@@ -2,16 +2,21 @@
 #pragma once
 
 #include "audio/AudioPlayer.h"
+#include "video/VideoPlayer.h"
+
 #include "database/Database.h"
 #include "database/MediaRepository.h"
 #include "database/MediaRecord.h"
 #include "database/PlaylistRepository.h"
 #include "database/PlaylistRecord.h"
 
-#include <memory>
-#include <string>
-#include <vector>
+#include <atomic>
 #include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
 
 class Fl_Window;
 class Fl_Box;
@@ -53,6 +58,22 @@ private:
     Fl_Button *stopButton_;
 
     smh::AudioPlayer audioPlayer_;
+
+    // Video player
+    Fl_Group *videoControlsPanel_;
+    Fl_Box *currentVideoLabel_;
+    Fl_Button *videoPlayButton_;
+    Fl_Button *videoPauseButton_;
+    Fl_Button *videoResumeButton_;
+    Fl_Button *videoStopButton_;
+
+    smh::VideoPlayer videoPlayer_;
+    std::thread videoThread_;
+
+    std::atomic<bool> videoThreadRunning_{false};
+
+    std::mutex videoMessageMutex_;
+    std::string videoWorkerMessage_;
 
     // Playlist interface
     Fl_Group *playlistPanel_;
@@ -102,6 +123,18 @@ private:
 
     void playSelectedTrack();
 
+    // Video player actions
+    static void onVideoPlay(Fl_Widget *widget, void *data);
+    static void onVideoPause(Fl_Widget *widget, void *data);
+    static void onVideoResume(Fl_Widget *widget, void *data);
+    static void onVideoStop(Fl_Widget *widget, void *data);
+
+    void playSelectedVideo();
+    void stopVideoPlayback();
+
+    static void onVideoPlaybackPoll(void *data);
+    void pollVideoPlayback();
+
     // Playlist playback actions
     static void onPlayPlaylistTrack(Fl_Widget *widget, void *data);
     static void onPreviousPlaylistTrack(Fl_Widget *widget, void *data);
@@ -117,6 +150,7 @@ private:
     static void onRemoveFromPlaylist(Fl_Widget *widget, void *data);
     static void onRefreshPlaylists(Fl_Widget *widget, void *data);
 
+    // Data refresh
     void refreshMediaList();
     void refreshPlaylistList();
     void refreshPlaylistItems();

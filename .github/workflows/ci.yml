@@ -1,0 +1,96 @@
+name: Smart Media Hub CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and Test
+    runs-on: ubuntu-24.04
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: smart_media_hub
+          POSTGRES_USER: smh_user
+          POSTGRES_PASSWORD: smh_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smh_user -d smart_media_hub"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      SMH_DB_CONNECTION: "host=localhost port=5432 dbname=smart_media_hub user=smh_user password=smh_test_password"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            pkg-config \
+            libfltk1.3-dev \
+            libpqxx-dev \
+            libsdl2-dev \
+            libsdl2-mixer-dev \
+            libavformat-dev \
+            libavcodec-dev \
+            libavutil-dev \
+            libswscale-dev \
+            libswresample-dev \
+            libgtest-dev \
+            odb \
+            libodb-dev \
+            libodb-pgsql-dev \
+            postgresql-client
+
+      - name: Check installed dependencies
+        run: |
+          cmake --version
+          g++ --version
+          pkg-config --modversion libpqxx
+          pkg-config --modversion sdl2
+          pkg-config --modversion SDL2_mixer
+          pkg-config --modversion libavformat
+          odb --version
+
+      - name: Initialize database schema
+        run: |
+          psql "$SMH_DB_CONNECTION" \
+            -v ON_ERROR_STOP=1 \
+            -f database/schema.sql
+
+      - name: Configure CMake
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build application and tests
+        run: |
+          cmake --build build --parallel 2
+
+      - name: Run Google Tests
+        run: |
+          ctest --test-dir build --output-on-failure
+
+      - name: Test PostgreSQL connection
+        run: |
+          ./build/smh_database_test

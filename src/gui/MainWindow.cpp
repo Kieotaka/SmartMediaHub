@@ -22,6 +22,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <utility>
 
 #include "core/MediaFile.h"
 
@@ -87,27 +88,43 @@ namespace
     }
 }
 
+// ==================================================
+// Constructor
+// ==================================================
+
 MainWindow::MainWindow()
     : window_(nullptr),
       content_(nullptr),
       status_(nullptr),
+
       mediaPanel_(nullptr),
       mediaBrowser_(nullptr),
       searchInput_(nullptr),
       sortChoice_(nullptr),
+
       audioControlsPanel_(nullptr),
       currentTrackLabel_(nullptr),
       playButton_(nullptr),
       pauseButton_(nullptr),
       resumeButton_(nullptr),
       stopButton_(nullptr),
+
+      videoControlsPanel_(nullptr),
+      currentVideoLabel_(nullptr),
+      videoPlayButton_(nullptr),
+      videoPauseButton_(nullptr),
+      videoResumeButton_(nullptr),
+      videoStopButton_(nullptr),
+
       playlistPanel_(nullptr),
       playlistBrowser_(nullptr),
       playlistLibraryBrowser_(nullptr),
       playlistItemsBrowser_(nullptr),
+
       playlistPlayButton_(nullptr),
       playlistPreviousButton_(nullptr),
       playlistNextButton_(nullptr),
+
       activeSection_("All Media")
 {
     window_ = new Fl_Window(
@@ -115,7 +132,10 @@ MainWindow::MainWindow()
 
     window_->begin();
 
+    // --------------------------------------------------
     // Header
+    // --------------------------------------------------
+
     Fl_Box *header = new Fl_Box(
         0, 0, 1100, 75, "SMART MEDIA HUB");
 
@@ -125,7 +145,10 @@ MainWindow::MainWindow()
     header->labelfont(FL_BOLD);
     header->labelsize(25);
 
+    // --------------------------------------------------
     // Sidebar
+    // --------------------------------------------------
+
     Fl_Group *sidebar = new Fl_Group(
         0, 75, 220, 565);
 
@@ -153,7 +176,10 @@ MainWindow::MainWindow()
 
     sidebar->end();
 
+    // --------------------------------------------------
     // Welcome content
+    // --------------------------------------------------
+
     content_ = new Fl_Box(
         245, 100, 830, 500,
         "Welcome to Smart Media Hub!\n\n"
@@ -166,9 +192,9 @@ MainWindow::MainWindow()
     content_->align(
         FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
 
-    // --------------------------------------------------
+    // ==================================================
     // Media panel
-    // --------------------------------------------------
+    // ==================================================
 
     mediaPanel_ = new Fl_Group(
         245, 95, 835, 525);
@@ -191,11 +217,15 @@ MainWindow::MainWindow()
     mediaDescription->align(
         FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
+    // Search
+
     searchInput_ = new Fl_Input(
         260, 185, 480, 35, "Search:");
 
     searchInput_->align(FL_ALIGN_LEFT);
     searchInput_->callback(onSearchChanged, this);
+
+    // Sorting
 
     sortChoice_ = new Fl_Choice(
         770, 185, 290, 35, "Sort:");
@@ -211,6 +241,8 @@ MainWindow::MainWindow()
     sortChoice_->value(0);
     sortChoice_->callback(onSortChanged, this);
 
+    // Media browser
+
     mediaBrowser_ = new Fl_Browser(
         260, 235, 800, 245);
 
@@ -218,6 +250,7 @@ MainWindow::MainWindow()
     mediaBrowser_->textsize(14);
 
     // Library actions
+
     Fl_Button *addMediaButton = new Fl_Button(
         260, 490, 240, 40, "Add media");
 
@@ -231,9 +264,9 @@ MainWindow::MainWindow()
     refreshMediaButton->callback(onRefreshMedia, this);
     deleteMediaButton->callback(onDeleteMedia, this);
 
-    // --------------------------------------------------
+    // ==================================================
     // Audio player controls
-    // --------------------------------------------------
+    // ==================================================
 
     audioControlsPanel_ = new Fl_Group(
         260, 535, 800, 70);
@@ -268,12 +301,49 @@ MainWindow::MainWindow()
     audioControlsPanel_->end();
     audioControlsPanel_->hide();
 
+    // ==================================================
+    // Video player controls
+    // ==================================================
+
+    videoControlsPanel_ = new Fl_Group(
+        260, 535, 800, 70);
+
+    videoControlsPanel_->begin();
+
+    currentVideoLabel_ = new Fl_Box(
+        260, 535, 800, 22,
+        "No video selected");
+
+    currentVideoLabel_->labelsize(13);
+    currentVideoLabel_->align(
+        FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    videoPlayButton_ = new Fl_Button(
+        260, 560, 185, 38, "Play");
+
+    videoPauseButton_ = new Fl_Button(
+        455, 560, 185, 38, "Pause");
+
+    videoResumeButton_ = new Fl_Button(
+        650, 560, 185, 38, "Resume");
+
+    videoStopButton_ = new Fl_Button(
+        845, 560, 215, 38, "Stop");
+
+    videoPlayButton_->callback(onVideoPlay, this);
+    videoPauseButton_->callback(onVideoPause, this);
+    videoResumeButton_->callback(onVideoResume, this);
+    videoStopButton_->callback(onVideoStop, this);
+
+    videoControlsPanel_->end();
+    videoControlsPanel_->hide();
+
     mediaPanel_->end();
     mediaPanel_->hide();
 
-    // --------------------------------------------------
+    // ==================================================
     // Playlist panel
-    // --------------------------------------------------
+    // ==================================================
 
     playlistPanel_ = new Fl_Group(
         245, 95, 835, 525);
@@ -289,6 +359,7 @@ MainWindow::MainWindow()
         FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
     // Playlists list
+
     Fl_Box *playlistsLabel = new Fl_Box(
         260, 145, 230, 25, "Your playlists");
 
@@ -304,6 +375,7 @@ MainWindow::MainWindow()
     playlistBrowser_->callback(onPlaylistSelected, this);
 
     // Available media
+
     Fl_Box *libraryLabel = new Fl_Box(
         505, 145, 250, 25, "Media library");
 
@@ -318,6 +390,7 @@ MainWindow::MainWindow()
     playlistLibraryBrowser_->textsize(12);
 
     // Playlist contents
+
     Fl_Box *itemsLabel = new Fl_Box(
         770, 145, 290, 25, "Playlist contents");
 
@@ -332,6 +405,7 @@ MainWindow::MainWindow()
     playlistItemsBrowser_->textsize(12);
 
     // Playlist management buttons
+
     Fl_Button *createPlaylistButton = new Fl_Button(
         260, 495, 230, 40, "Create playlist");
 
@@ -354,6 +428,7 @@ MainWindow::MainWindow()
     removeFromPlaylistButton->callback(onRemoveFromPlaylist, this);
 
     // Playlist playback buttons
+
     playlistPlayButton_ = new Fl_Button(
         770, 545, 90, 40, "Play");
 
@@ -375,9 +450,9 @@ MainWindow::MainWindow()
     playlistPanel_->end();
     playlistPanel_->hide();
 
-    // --------------------------------------------------
+    // ==================================================
     // Status bar
-    // --------------------------------------------------
+    // ==================================================
 
     status_ = new Fl_Box(
         0, 640, 1100, 60,
@@ -392,9 +467,9 @@ MainWindow::MainWindow()
     window_->end();
     window_->resizable(window_);
 
-    // --------------------------------------------------
+    // ==================================================
     // Database connection
-    // --------------------------------------------------
+    // ==================================================
 
     const char *connectionString =
         std::getenv("SMH_DB_CONNECTION");
@@ -441,15 +516,25 @@ MainWindow::MainWindow()
     }
 }
 
+// ==================================================
+// Destructor
+// ==================================================
+
 MainWindow::~MainWindow()
 {
+    Fl::remove_timeout(
+        onVideoPlaybackPoll, this);
+
+    stopVideoPlayback();
+
     audioPlayer_.shutdown();
+
     delete window_;
 }
 
-// --------------------------------------------------
+// ==================================================
 // Navigation
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onNavigation(
     Fl_Widget *widget,
@@ -471,12 +556,16 @@ void MainWindow::showSection(const char *section)
     content_->hide();
     mediaPanel_->hide();
     playlistPanel_->hide();
+
     audioControlsPanel_->hide();
+    videoControlsPanel_->hide();
 
     if (activeSection_ == "Playlists")
     {
         playlistPanel_->show();
+
         refreshPlaylistList();
+
         updateStatus("Playlist management");
     }
     else if (
@@ -489,6 +578,9 @@ void MainWindow::showSection(const char *section)
 
         if (activeSection_ == "Music")
             audioControlsPanel_->show();
+
+        if (activeSection_ == "Videos")
+            videoControlsPanel_->show();
 
         refreshMediaList();
     }
@@ -503,9 +595,9 @@ void MainWindow::showSection(const char *section)
     window_->redraw();
 }
 
-// --------------------------------------------------
+// ==================================================
 // Section filtering
-// --------------------------------------------------
+// ==================================================
 
 bool MainWindow::matchesCurrentFilter(
     const MediaRecord &record) const
@@ -528,9 +620,9 @@ bool MainWindow::matchesCurrentFilter(
     return false;
 }
 
-// --------------------------------------------------
+// ==================================================
 // Search filtering
-// --------------------------------------------------
+// ==================================================
 
 bool MainWindow::matchesSearch(
     const MediaRecord &record) const
@@ -575,9 +667,9 @@ void MainWindow::onSortChanged(
     mainWindow->refreshMediaList();
 }
 
-// --------------------------------------------------
+// ==================================================
 // Audio player
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onPlay(
     Fl_Widget *,
@@ -761,9 +853,297 @@ void MainWindow::onStop(
         "Playback stopped.");
 }
 
-// --------------------------------------------------
+// ==================================================
+// Video player
+// ==================================================
+
+void MainWindow::onVideoPlay(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    mainWindow->playSelectedVideo();
+}
+
+void MainWindow::playSelectedVideo()
+{
+    if (activeSection_ != "Videos")
+    {
+        updateStatus(
+            "Open the Videos section to play video.");
+        return;
+    }
+
+    const int selected =
+        mediaBrowser_->value();
+
+    if (selected <= 0 ||
+        static_cast<std::size_t>(selected) >
+            mediaRecords_.size())
+    {
+        updateStatus(
+            "Select a video file first.");
+        return;
+    }
+
+    const MediaRecord &record =
+        mediaRecords_.at(
+            static_cast<std::size_t>(selected - 1));
+
+    if (!isVideoExtension(record.file.getExtension()))
+    {
+        updateStatus(
+            "The selected file is not a video.");
+        return;
+    }
+
+    const std::string filePath =
+        record.file.getPath();
+
+    try
+    {
+        if (!std::filesystem::exists(filePath) ||
+            !std::filesystem::is_regular_file(filePath))
+        {
+            updateStatus(
+                "Video file does not exist on disk.");
+            return;
+        }
+
+        // Stop previous playback before starting another.
+        stopVideoPlayback();
+
+        currentVideoLabel_->copy_label(
+            ("Opening: " + record.file.getName()).c_str());
+
+        currentVideoLabel_->redraw();
+
+        {
+            std::lock_guard<std::mutex> lock(
+                videoMessageMutex_);
+
+            videoWorkerMessage_.clear();
+        }
+
+        videoThreadRunning_ = true;
+
+        try
+        {
+            videoThread_ = std::thread(
+                [this, filePath]()
+                {
+                    std::string resultMessage;
+
+                    try
+                    {
+                        if (!videoPlayer_.initialize())
+                        {
+                            resultMessage =
+                                "Video initialization failed: " +
+                                videoPlayer_.getLastError();
+                        }
+                        else if (!videoPlayer_.open(filePath))
+                        {
+                            resultMessage =
+                                "Could not open video: " +
+                                videoPlayer_.getLastError();
+                        }
+                        else
+                        {
+                            if (videoPlayer_.play())
+                            {
+                                resultMessage =
+                                    "Video playback finished.";
+                            }
+                            else
+                            {
+                                resultMessage =
+                                    "Video playback error: " +
+                                    videoPlayer_.getLastError();
+                            }
+                        }
+                    }
+                    catch (const std::exception &error)
+                    {
+                        resultMessage =
+                            std::string("Video worker error: ") +
+                            error.what();
+                    }
+                    catch (...)
+                    {
+                        resultMessage =
+                            "Unknown video playback error.";
+                    }
+
+                    // SDL and FFmpeg resources are released
+                    // in the same thread that initialized them.
+                    videoPlayer_.shutdown();
+
+                    {
+                        std::lock_guard<std::mutex> lock(
+                            videoMessageMutex_);
+
+                        videoWorkerMessage_ =
+                            std::move(resultMessage);
+                    }
+
+                    videoThreadRunning_ = false;
+                });
+        }
+        catch (const std::exception &error)
+        {
+            videoThreadRunning_ = false;
+
+            const std::string message =
+                std::string("Could not start video thread: ") +
+                error.what();
+
+            updateStatus(message.c_str());
+            return;
+        }
+
+        Fl::add_timeout(
+            0.1,
+            onVideoPlaybackPoll,
+            this);
+
+        updateStatus(
+            "Video playback started. SDL window is opening.");
+    }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Video playback error: ") +
+            error.what();
+
+        updateStatus(message.c_str());
+    }
+}
+
+void MainWindow::onVideoPause(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->videoThreadRunning_)
+    {
+        mainWindow->updateStatus(
+            "No video is currently playing.");
+        return;
+    }
+
+    mainWindow->videoPlayer_.pause();
+
+    mainWindow->updateStatus(
+        "Video playback paused.");
+}
+
+void MainWindow::onVideoResume(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->videoThreadRunning_)
+    {
+        mainWindow->updateStatus(
+            "No video is currently playing.");
+        return;
+    }
+
+    mainWindow->videoPlayer_.resume();
+
+    mainWindow->updateStatus(
+        "Video playback resumed.");
+}
+
+void MainWindow::onVideoStop(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->videoThreadRunning_)
+    {
+        mainWindow->updateStatus(
+            "No video is currently playing.");
+        return;
+    }
+
+    mainWindow->videoPlayer_.stop();
+
+    mainWindow->updateStatus(
+        "Stopping video playback...");
+}
+
+void MainWindow::stopVideoPlayback()
+{
+    if (videoThread_.joinable())
+    {
+        // Request stop from the worker.
+        videoPlayer_.stop();
+
+        // Wait until FFmpeg and SDL resources have
+        // been released by the worker thread.
+        videoThread_.join();
+    }
+
+    videoThreadRunning_ = false;
+}
+
+void MainWindow::onVideoPlaybackPoll(void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    mainWindow->pollVideoPlayback();
+}
+
+void MainWindow::pollVideoPlayback()
+{
+    if (videoThreadRunning_)
+    {
+        Fl::repeat_timeout(
+            0.1,
+            onVideoPlaybackPoll,
+            this);
+
+        return;
+    }
+
+    if (videoThread_.joinable())
+        videoThread_.join();
+
+    std::string message;
+
+    {
+        std::lock_guard<std::mutex> lock(
+            videoMessageMutex_);
+
+        message = videoWorkerMessage_;
+        videoWorkerMessage_.clear();
+    }
+
+    if (!message.empty())
+    {
+        currentVideoLabel_->copy_label(
+            "Video playback ended");
+
+        currentVideoLabel_->redraw();
+
+        updateStatus(message.c_str());
+    }
+}
+
+// ==================================================
 // Playlist playback
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onPlayPlaylistTrack(
     Fl_Widget *,
@@ -926,9 +1306,9 @@ void MainWindow::playPlaylistTrack(int index)
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Add media to library
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onAddMedia(
     Fl_Widget *,
@@ -1004,9 +1384,9 @@ void MainWindow::onAddMedia(
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Refresh media
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onRefreshMedia(
     Fl_Widget *,
@@ -1018,9 +1398,9 @@ void MainWindow::onRefreshMedia(
     mainWindow->refreshMediaList();
 }
 
-// --------------------------------------------------
+// ==================================================
 // Delete media record
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onDeleteMedia(
     Fl_Widget *,
@@ -1082,9 +1462,9 @@ void MainWindow::onDeleteMedia(
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Load, filter and sort media library
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::refreshMediaList()
 {
@@ -1210,9 +1590,9 @@ void MainWindow::refreshMediaList()
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Playlist list
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::refreshPlaylistList()
 {
@@ -1291,9 +1671,9 @@ void MainWindow::refreshPlaylistList()
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Playlist selection
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onPlaylistSelected(
     Fl_Widget *,
@@ -1324,9 +1704,9 @@ void MainWindow::onPlaylistSelected(
     mainWindow->refreshPlaylistItems();
 }
 
-// --------------------------------------------------
+// ==================================================
 // Playlist contents
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::refreshPlaylistItems()
 {
@@ -1369,9 +1749,9 @@ void MainWindow::refreshPlaylistItems()
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Create playlist
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onCreatePlaylist(
     Fl_Widget *,
@@ -1419,9 +1799,9 @@ void MainWindow::onCreatePlaylist(
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Delete playlist
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onDeletePlaylist(
     Fl_Widget *,
@@ -1473,9 +1853,9 @@ void MainWindow::onDeletePlaylist(
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Add media to playlist
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onAddToPlaylist(
     Fl_Widget *,
@@ -1533,9 +1913,9 @@ void MainWindow::onAddToPlaylist(
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Remove media from playlist
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onRemoveFromPlaylist(
     Fl_Widget *,
@@ -1593,9 +1973,9 @@ void MainWindow::onRemoveFromPlaylist(
     }
 }
 
-// --------------------------------------------------
+// ==================================================
 // Refresh playlists
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::onRefreshPlaylists(
     Fl_Widget *,
@@ -1607,19 +1987,22 @@ void MainWindow::onRefreshPlaylists(
     mainWindow->refreshPlaylistList();
 }
 
-// --------------------------------------------------
+// ==================================================
 // Status
-// --------------------------------------------------
+// ==================================================
 
 void MainWindow::updateStatus(const char *message)
 {
+    if (status_ == nullptr || message == nullptr)
+        return;
+
     status_->copy_label(message);
     status_->redraw();
 }
 
-// --------------------------------------------------
+// ==================================================
 // Run application
-// --------------------------------------------------
+// ==================================================
 
 int MainWindow::run()
 {

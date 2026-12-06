@@ -23,6 +23,8 @@ find_package(FLTK REQUIRED)
 
 find_package(PkgConfig REQUIRED)
 
+find_package(Threads REQUIRED)
+
 pkg_check_modules(PQXX REQUIRED IMPORTED_TARGET libpqxx)
 
 pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
@@ -30,6 +32,16 @@ pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
 pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
 
 find_package(GTest REQUIRED)
+
+# --------------------------------------------------
+# FFmpeg
+# --------------------------------------------------
+
+pkg_check_modules(AVFORMAT REQUIRED IMPORTED_TARGET libavformat)
+pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET libavcodec)
+pkg_check_modules(AVUTIL REQUIRED IMPORTED_TARGET libavutil)
+pkg_check_modules(SWSCALE REQUIRED IMPORTED_TARGET libswscale)
+pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
 
 # --------------------------------------------------
 # ODB
@@ -145,6 +157,7 @@ add_executable(SmartMediaHub
     src/main.cpp
     src/gui/MainWindow.cpp
     src/audio/AudioPlayer.cpp
+    src/video/VideoPlayer.cpp
 )
 
 target_include_directories(SmartMediaHub
@@ -159,6 +172,14 @@ target_link_libraries(SmartMediaHub
         ${FLTK_LIBRARIES}
         PkgConfig::SDL2
         PkgConfig::SDL2_MIXER
+        Threads::Threads
+
+        # FFmpeg libraries
+        PkgConfig::AVFORMAT
+        PkgConfig::AVCODEC
+        PkgConfig::AVUTIL
+        PkgConfig::SWSCALE
+        PkgConfig::SWRESAMPLE
 )
 
 # --------------------------------------------------
@@ -205,8 +226,9 @@ target_link_libraries(smh_database_test
 )
 
 # --------------------------------------------------
-# Build information
+# Audio player test
 # --------------------------------------------------
+
 add_executable(smh_audio_test
     tests/test_audio_player.cpp
     src/audio/AudioPlayer.cpp
@@ -222,6 +244,11 @@ target_link_libraries(smh_audio_test
         PkgConfig::SDL2
         PkgConfig::SDL2_MIXER
 )
+
+# --------------------------------------------------
+# Build information
+# --------------------------------------------------
+
 message(STATUS "----------------------------------------")
 message(STATUS "Smart Media Hub version: ${PROJECT_VERSION}")
 message(STATUS "C++ standard: ${CMAKE_CXX_STANDARD}")
@@ -229,6 +256,12 @@ message(STATUS "FLTK found")
 message(STATUS "libpqxx found: ${PQXX_VERSION}")
 message(STATUS "SDL2 found: ${SDL2_VERSION}")
 message(STATUS "SDL2_mixer found: ${SDL2_MIXER_VERSION}")
+message(STATUS "FFmpeg avformat: ${AVFORMAT_VERSION}")
+message(STATUS "FFmpeg avcodec: ${AVCODEC_VERSION}")
+message(STATUS "FFmpeg avutil: ${AVUTIL_VERSION}")
+message(STATUS "FFmpeg swscale: ${SWSCALE_VERSION}")
+message(STATUS "FFmpeg swresample: ${SWRESAMPLE_VERSION}")
 message(STATUS "Google Test found")
+message(STATUS "Threads found")
 message(STATUS "ODB integration enabled")
 message(STATUS "----------------------------------------")
