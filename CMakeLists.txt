@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 project(SmartMediaHub
     VERSION 0.3.0
     DESCRIPTION "Intelligent file manager and media processor"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 set(CMAKE_CXX_STANDARD 17)
@@ -13,6 +13,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CTest)
 
+# FLTK
+find_package(FLTK REQUIRED)
+
+# Core library
 add_library(smh_core
     src/core/AppInfo.cpp
     src/core/MediaFile.cpp
@@ -24,14 +28,25 @@ target_include_directories(smh_core
         ${PROJECT_SOURCE_DIR}/include
 )
 
+# Main GUI application
 add_executable(SmartMediaHub
     src/main.cpp
+    src/gui/MainWindow.cpp
+)
+
+target_include_directories(SmartMediaHub
+    PRIVATE
+        ${FLTK_INCLUDE_DIR}
+        ${FLTK_INCLUDE_DIRS}
 )
 
 target_link_libraries(SmartMediaHub
-    PRIVATE smh_core
+    PRIVATE
+        smh_core
+        ${FLTK_LIBRARIES}
 )
 
+# Compiler warnings
 if(MSVC)
     target_compile_options(smh_core PRIVATE /W4)
     target_compile_options(SmartMediaHub PRIVATE /W4)
@@ -45,6 +60,7 @@ else()
     )
 endif()
 
+# Tests
 if(BUILD_TESTING)
     include(FetchContent)
 
