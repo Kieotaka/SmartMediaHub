@@ -21,6 +21,8 @@ add_library(smh_core
     src/core/AppInfo.cpp
     src/core/MediaFile.cpp
     src/core/Playlist.cpp
+    src/tasks/Task.cpp
+    src/tasks/TaskManager.cpp
 )
 
 target_include_directories(smh_core
@@ -75,6 +77,7 @@ if(BUILD_TESTING)
         tests/test_main.cpp
         tests/test_media.cpp
         tests/test_repository.cpp
+        tests/test_task_manager.cpp
     )
 
     target_link_libraries(SmartMediaHubTests
