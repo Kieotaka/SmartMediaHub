@@ -20,18 +20,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # --------------------------------------------------
 
 find_package(FLTK REQUIRED)
-
 find_package(PkgConfig REQUIRED)
-
 find_package(Threads REQUIRED)
+find_package(GTest REQUIRED)
 
 pkg_check_modules(PQXX REQUIRED IMPORTED_TARGET libpqxx)
-
 pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
-
 pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
-
-find_package(GTest REQUIRED)
 
 # --------------------------------------------------
 # FFmpeg
@@ -117,19 +112,27 @@ add_custom_command(
 # --------------------------------------------------
 
 add_library(smh_core
+    # Parallel Grep
+    src/grep/ParallelGrep.cpp
+
+    # Core
     src/core/AppInfo.cpp
     src/core/MediaFile.cpp
     src/core/Playlist.cpp
 
+    # Tasks
     src/tasks/Task.cpp
     src/tasks/TaskManager.cpp
 
+    # Database
     src/database/Database.cpp
     src/database/MediaRepository.cpp
     src/database/PlaylistRepository.cpp
 
+    # Equipment
     src/equipment/Equipment.cpp
 
+    # ODB generated source
     ${ODB_GENERATED_SOURCE}
 )
 
@@ -147,6 +150,7 @@ target_link_libraries(smh_core
         PkgConfig::PQXX
         ${ODB_PGSQL_LIBRARY}
         ${ODB_LIBRARY}
+        Threads::Threads
 )
 
 # --------------------------------------------------
@@ -174,7 +178,7 @@ target_link_libraries(SmartMediaHub
         PkgConfig::SDL2_MIXER
         Threads::Threads
 
-        # FFmpeg libraries
+        # FFmpeg
         PkgConfig::AVFORMAT
         PkgConfig::AVCODEC
         PkgConfig::AVUTIL
@@ -190,6 +194,7 @@ enable_testing()
 
 add_executable(smh_tests
     tests/test_main.cpp
+    tests/test_parallel_grep.cpp
     tests/test_media.cpp
     tests/test_repository.cpp
     tests/test_task_manager.cpp
@@ -206,6 +211,7 @@ target_link_libraries(smh_tests
     PRIVATE
         smh_core
         GTest::gtest_main
+        Threads::Threads
 )
 
 include(GoogleTest)
@@ -243,25 +249,5 @@ target_link_libraries(smh_audio_test
     PRIVATE
         PkgConfig::SDL2
         PkgConfig::SDL2_MIXER
+        Threads::Threads
 )
-
-# --------------------------------------------------
-# Build information
-# --------------------------------------------------
-
-message(STATUS "----------------------------------------")
-message(STATUS "Smart Media Hub version: ${PROJECT_VERSION}")
-message(STATUS "C++ standard: ${CMAKE_CXX_STANDARD}")
-message(STATUS "FLTK found")
-message(STATUS "libpqxx found: ${PQXX_VERSION}")
-message(STATUS "SDL2 found: ${SDL2_VERSION}")
-message(STATUS "SDL2_mixer found: ${SDL2_MIXER_VERSION}")
-message(STATUS "FFmpeg avformat: ${AVFORMAT_VERSION}")
-message(STATUS "FFmpeg avcodec: ${AVCODEC_VERSION}")
-message(STATUS "FFmpeg avutil: ${AVUTIL_VERSION}")
-message(STATUS "FFmpeg swscale: ${SWSCALE_VERSION}")
-message(STATUS "FFmpeg swresample: ${SWRESAMPLE_VERSION}")
-message(STATUS "Google Test found")
-message(STATUS "Threads found")
-message(STATUS "ODB integration enabled")
-message(STATUS "----------------------------------------")
