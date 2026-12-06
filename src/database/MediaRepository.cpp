@@ -92,6 +92,29 @@ std::vector<MediaFile> MediaRepository::getAll()
     return mediaFiles;
 }
 
+std::vector<MediaRecord> MediaRepository::getAllRecords()
+{
+    pqxx::read_transaction transaction(database_.getConnection());
+
+    const auto result = transaction.exec(
+        "SELECT id, name, path, extension, size "
+        "FROM media_files ORDER BY id");
+
+    std::vector<MediaRecord> records;
+    records.reserve(result.size());
+
+    for (const auto &row : result)
+    {
+        MediaRecord record{
+            row["id"].as<std::int64_t>(),
+            rowToMediaFile(row)};
+
+        records.push_back(std::move(record));
+    }
+
+    return records;
+}
+
 std::vector<MediaFile> MediaRepository::searchByName(
     const std::string &name)
 {
