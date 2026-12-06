@@ -34,11 +34,10 @@ add_library(smh_core
     src/core/AppInfo.cpp
     src/core/MediaFile.cpp
     src/core/Playlist.cpp
-
     src/tasks/Task.cpp
     src/tasks/TaskManager.cpp
-
     src/database/Database.cpp
+    src/database/MediaRepository.cpp
 )
 
 target_include_directories(smh_core
@@ -83,6 +82,7 @@ add_executable(smh_tests
     tests/test_media.cpp
     tests/test_repository.cpp
     tests/test_task_manager.cpp
+    tests/test_media_repository.cpp
 )
 
 target_include_directories(smh_tests
