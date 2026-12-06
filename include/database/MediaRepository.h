@@ -1,9 +1,10 @@
-
 #pragma once
 
 #include "core/MediaFile.h"
 #include "database/Database.h"
 #include "database/MediaRecord.h"
+
+#include <pqxx/pqxx>
 
 #include <cstdint>
 #include <optional>

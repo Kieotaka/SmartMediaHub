@@ -1,68 +1,61 @@
 
 #include "database/MediaRepository.h"
 
-#include <limits>
+#include <pqxx/pqxx>
 #include <stdexcept>
 #include <utility>
 
+// Конструктор
 MediaRepository::MediaRepository(Database &database)
     : database_(database)
 {
 }
 
-std::int64_t MediaRepository::add(const MediaFile &mediaFile)
+// Добавление медиафайла
+std::int64_t MediaRepository::add(
+    const MediaFile &mediaFile)
 {
-    if (mediaFile.getSize() >
-        static_cast<std::uintmax_t>(
-            std::numeric_limits<std::int64_t>::max()))
-    {
-        throw std::overflow_error(
-            "Media file size exceeds PostgreSQL BIGINT range.");
-    }
-
     pqxx::work transaction(database_.getConnection());
 
     const auto result = transaction.exec_params(
-        "INSERT INTO media_files (name, path, extension, size) "
-        "VALUES ($1, $2, $3, $4) RETURNING id",
+        "INSERT INTO media_files "
+        "(name, path, extension, size) "
+        "VALUES ($1, $2, $3, $4) "
+        "RETURNING id",
         mediaFile.getName(),
         mediaFile.getPath(),
         mediaFile.getExtension(),
         static_cast<std::int64_t>(mediaFile.getSize()));
 
-    const std::int64_t id = result[0]["id"].as<std::int64_t>();
+    const std::int64_t id =
+        result[0]["id"].as<std::int64_t>();
 
     transaction.commit();
 
     return id;
 }
 
-MediaFile MediaRepository::rowToMediaFile(const pqxx::row &row)
+// Преобразование строки PostgreSQL в MediaFile
+MediaFile MediaRepository::rowToMediaFile(
+    const pqxx::row &row)
 {
-    const std::string name = row["name"].as<std::string>();
-    const std::string path = row["path"].as<std::string>();
-
-    const std::int64_t size = row["size"].as<std::int64_t>();
-
-    if (size < 0)
-    {
-        throw std::runtime_error(
-            "Database contains an invalid media file size.");
-    }
-
     return MediaFile(
-        name,
-        path,
-        static_cast<std::uintmax_t>(size));
+        row["name"].as<std::string>(),
+        row["path"].as<std::string>(),
+        row["size"].as<std::uintmax_t>());
 }
 
-std::optional<MediaFile> MediaRepository::getById(std::int64_t id)
+// Получение медиафайла по ID
+std::optional<MediaFile> MediaRepository::getById(
+    std::int64_t id)
 {
-    pqxx::read_transaction transaction(database_.getConnection());
+    pqxx::read_transaction transaction(
+        database_.getConnection());
 
     const auto result = transaction.exec_params(
         "SELECT name, path, extension, size "
-        "FROM media_files WHERE id = $1",
+        "FROM media_files "
+        "WHERE id = $1",
         id);
 
     if (result.empty())
@@ -73,13 +66,16 @@ std::optional<MediaFile> MediaRepository::getById(std::int64_t id)
     return rowToMediaFile(result[0]);
 }
 
+// Получение всех медиафайлов
 std::vector<MediaFile> MediaRepository::getAll()
 {
-    pqxx::read_transaction transaction(database_.getConnection());
+    pqxx::read_transaction transaction(
+        database_.getConnection());
 
     const auto result = transaction.exec(
         "SELECT name, path, extension, size "
-        "FROM media_files ORDER BY id");
+        "FROM media_files "
+        "ORDER BY id");
 
     std::vector<MediaFile> mediaFiles;
     mediaFiles.reserve(result.size());
@@ -92,13 +88,16 @@ std::vector<MediaFile> MediaRepository::getAll()
     return mediaFiles;
 }
 
+// Получение всех медиафайлов вместе с ID
 std::vector<MediaRecord> MediaRepository::getAllRecords()
 {
-    pqxx::read_transaction transaction(database_.getConnection());
+    pqxx::read_transaction transaction(
+        database_.getConnection());
 
     const auto result = transaction.exec(
         "SELECT id, name, path, extension, size "
-        "FROM media_files ORDER BY id");
+        "FROM media_files "
+        "ORDER BY id");
 
     std::vector<MediaRecord> records;
     records.reserve(result.size());
@@ -115,15 +114,18 @@ std::vector<MediaRecord> MediaRepository::getAllRecords()
     return records;
 }
 
+// Поиск медиафайлов по имени
 std::vector<MediaFile> MediaRepository::searchByName(
     const std::string &name)
 {
-    pqxx::read_transaction transaction(database_.getConnection());
+    pqxx::read_transaction transaction(
+        database_.getConnection());
 
     const auto result = transaction.exec_params(
         "SELECT name, path, extension, size "
         "FROM media_files "
-        "WHERE name ILIKE $1 ORDER BY id",
+        "WHERE name ILIKE $1 "
+        "ORDER BY id",
         "%" + name + "%");
 
     std::vector<MediaFile> mediaFiles;
@@ -137,15 +139,19 @@ std::vector<MediaFile> MediaRepository::searchByName(
     return mediaFiles;
 }
 
-bool MediaRepository::removeById(std::int64_t id)
+// Удаление медиафайла по ID
+bool MediaRepository::removeById(
+    std::int64_t id)
 {
     pqxx::work transaction(database_.getConnection());
 
     const auto result = transaction.exec_params(
-        "DELETE FROM media_files WHERE id = $1",
+        "DELETE FROM media_files "
+        "WHERE id = $1 "
+        "RETURNING id",
         id);
 
-    const bool removed = result.affected_rows() > 0;
+    const bool removed = !result.empty();
 
     transaction.commit();
 

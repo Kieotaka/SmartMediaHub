@@ -1,41 +1,102 @@
 
 #include "gui/MainWindow.h"
 
-#include <string>
-#include <sstream>
-#include <vector>
-
 #include <FL/Fl.H>
+#include <FL/Fl_Window.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Group.H>
-#include <FL/Fl_Input.H>
-#include <FL/Fl_Multiline_Output.H>
-#include <FL/Fl_Window.H>
+#include <FL/Fl_Browser.H>
+#include <FL/Fl_File_Chooser.H>
 
-#include "core/AppInfo.h"
-#include "tasks/Task.h"
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <cstdint>
+#include <exception>
+#include <filesystem>
+#include <memory>
+#include <sstream>
+#include <string>
+
+#include "core/MediaFile.h"
 
 namespace
 {
-    const char *getStatusName(TaskStatus status)
+    std::string toLower(std::string value)
     {
-        switch (status)
+        std::transform(
+            value.begin(),
+            value.end(),
+            value.begin(),
+            [](unsigned char character)
+            {
+                return static_cast<char>(
+                    std::tolower(character));
+            });
+
+        return value;
+    }
+
+    bool isPhotoExtension(const std::string &extension)
+    {
+        const std::string ext = toLower(extension);
+
+        return ext == ".jpg" ||
+               ext == ".jpeg" ||
+               ext == ".png" ||
+               ext == ".bmp" ||
+               ext == ".gif" ||
+               ext == ".webp" ||
+               ext == ".tif" ||
+               ext == ".tiff";
+    }
+
+    bool isAudioExtension(const std::string &extension)
+    {
+        const std::string ext = toLower(extension);
+
+        return ext == ".mp3" ||
+               ext == ".wav" ||
+               ext == ".flac" ||
+               ext == ".ogg" ||
+               ext == ".aac" ||
+               ext == ".m4a" ||
+               ext == ".wma";
+    }
+
+    bool isVideoExtension(const std::string &extension)
+    {
+        const std::string ext = toLower(extension);
+
+        return ext == ".mp4" ||
+               ext == ".avi" ||
+               ext == ".mkv" ||
+               ext == ".mov" ||
+               ext == ".wmv" ||
+               ext == ".webm" ||
+               ext == ".mpeg" ||
+               ext == ".mpg";
+    }
+
+    const char *getMediaType(const std::string &extension)
+    {
+        if (isPhotoExtension(extension))
         {
-        case TaskStatus::Pending:
-            return "Pending";
-
-        case TaskStatus::Running:
-            return "Running";
-
-        case TaskStatus::Completed:
-            return "Completed";
-
-        case TaskStatus::Failed:
-            return "Failed";
+            return "Photo";
         }
 
-        return "Unknown";
+        if (isAudioExtension(extension))
+        {
+            return "Audio";
+        }
+
+        if (isVideoExtension(extension))
+        {
+            return "Video";
+        }
+
+        return "Other";
     }
 }
 
@@ -43,31 +104,37 @@ MainWindow::MainWindow()
     : window_(nullptr),
       content_(nullptr),
       status_(nullptr),
-      taskPanel_(nullptr),
-      taskInput_(nullptr),
-      taskList_(nullptr)
+      mediaPanel_(nullptr),
+      mediaBrowser_(nullptr),
+      activeSection_("All Media")
 {
     window_ = new Fl_Window(
-        1000,
-        650,
+        1100,
+        700,
         "Smart Media Hub");
 
     window_->begin();
 
-    // Заголовок приложения.
+    // --------------------------------------------------
+    // Header
+    // --------------------------------------------------
+
     Fl_Box *header = new Fl_Box(
-        0, 0, 1000, 70,
+        0, 0, 1100, 75,
         "SMART MEDIA HUB");
 
     header->box(FL_FLAT_BOX);
     header->color(0x26354B00);
     header->labelcolor(FL_WHITE);
     header->labelfont(FL_BOLD);
-    header->labelsize(24);
+    header->labelsize(25);
 
-    // Боковая панель.
+    // --------------------------------------------------
+    // Sidebar
+    // --------------------------------------------------
+
     Fl_Group *sidebar = new Fl_Group(
-        0, 70, 220, 520);
+        0, 75, 220, 565);
 
     sidebar->box(FL_FLAT_BOX);
     sidebar->color(0xE8EDF300);
@@ -75,114 +142,156 @@ MainWindow::MainWindow()
     const int buttonX = 15;
     const int buttonWidth = 190;
     const int buttonHeight = 45;
+    const int buttonGap = 12;
 
-    Fl_Button *mediaButton = new Fl_Button(
-        buttonX, 100,
-        buttonWidth, buttonHeight,
-        "Medialibrary");
+    const char *sections[] =
+        {
+            "All Media",
+            "Photos",
+            "Music",
+            "Videos",
+            "Playlists"};
 
-    Fl_Button *tasksButton = new Fl_Button(
-        buttonX, 160,
-        buttonWidth, buttonHeight,
-        "Processing tasks");
+    for (int i = 0; i < 5; ++i)
+    {
+        Fl_Button *button = new Fl_Button(
+            buttonX,
+            105 + i * (buttonHeight + buttonGap),
+            buttonWidth,
+            buttonHeight,
+            sections[i]);
 
-    Fl_Button *equipmentButton = new Fl_Button(
-        buttonX, 220,
-        buttonWidth, buttonHeight,
-        "Equipment");
-
-    mediaButton->callback(onNavigation, this);
-    tasksButton->callback(onNavigation, this);
-    equipmentButton->callback(onNavigation, this);
+        button->callback(onNavigation, this);
+    }
 
     sidebar->end();
 
-    // Основная область.
+    // --------------------------------------------------
+    // Default content
+    // --------------------------------------------------
+
     content_ = new Fl_Box(
-        250, 110, 700, 400,
-        "Welcome to Smart Media Hub!");
+        245, 100, 830, 500,
+        "Welcome to Smart Media Hub!\n\n"
+        "Manage your photos, music and videos\n"
+        "in one place.");
 
     content_->box(FL_FLAT_BOX);
     content_->color(FL_WHITE);
     content_->labelsize(22);
-    content_->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
+    content_->align(
+        FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
 
-    // Панель управления задачами.
-    taskPanel_ = new Fl_Group(
-        250, 100, 720, 470);
+    // --------------------------------------------------
+    // Media library panel
+    // --------------------------------------------------
 
-    taskPanel_->begin();
+    mediaPanel_ = new Fl_Group(
+        245, 95, 835, 525);
 
-    Fl_Box *taskTitle = new Fl_Box(
-        260, 105, 680, 40,
-        "PROCESSING TASKS");
+    mediaPanel_->begin();
 
-    taskTitle->labelsize(22);
-    taskTitle->labelfont(FL_BOLD);
-    taskTitle->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    Fl_Box *mediaTitle = new Fl_Box(
+        260, 100, 800, 45,
+        "ALL MEDIA");
 
-    Fl_Box *inputLabel = new Fl_Box(
-        260, 155, 680, 25,
-        "Enter task description:");
+    mediaTitle->labelsize(23);
+    mediaTitle->labelfont(FL_BOLD);
+    mediaTitle->align(
+        FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
-    inputLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    Fl_Box *mediaDescription = new Fl_Box(
+        260, 145, 800, 30,
+        "Your photos, music and videos");
 
-    taskInput_ = new Fl_Input(
-        260, 180, 480, 35);
+    mediaDescription->labelsize(14);
+    mediaDescription->align(
+        FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
-    Fl_Button *addButton = new Fl_Button(
-        755, 180, 150, 35,
-        "Add task");
+    mediaBrowser_ = new Fl_Browser(
+        260, 185, 800, 340);
 
-    addButton->callback(onAddTask, this);
+    mediaBrowser_->type(FL_HOLD_BROWSER);
+    mediaBrowser_->textsize(14);
 
-    Fl_Box *listLabel = new Fl_Box(
-        260, 230, 680, 25,
-        "Task list:");
+    Fl_Button *addMediaButton = new Fl_Button(
+        260, 550, 240, 45,
+        "Add media");
 
-    listLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    Fl_Button *refreshMediaButton = new Fl_Button(
+        520, 550, 240, 45,
+        "Refresh library");
 
-    taskList_ = new Fl_Multiline_Output(
-        260, 255, 645, 190);
+    Fl_Button *deleteMediaButton = new Fl_Button(
+        780, 550, 280, 45,
+        "Remove from library");
 
-    taskList_->textfont(FL_COURIER);
-    taskList_->textsize(14);
+    addMediaButton->callback(onAddMedia, this);
+    refreshMediaButton->callback(onRefreshMedia, this);
+    deleteMediaButton->callback(onDeleteMedia, this);
 
-    Fl_Button *startButton = new Fl_Button(
-        260, 465, 200, 40,
-        "Start next task");
+    mediaPanel_->end();
+    mediaPanel_->hide();
 
-    Fl_Button *completeButton = new Fl_Button(
-        475, 465, 200, 40,
-        "Complete running");
+    // --------------------------------------------------
+    // Status bar
+    // --------------------------------------------------
 
-    Fl_Button *failButton = new Fl_Button(
-        690, 465, 215, 40,
-        "Fail running");
-
-    startButton->callback(onStartTask, this);
-    completeButton->callback(onCompleteTask, this);
-    failButton->callback(onFailTask, this);
-
-    taskPanel_->end();
-
-    taskPanel_->hide();
-
-    // Строка состояния.
     status_ = new Fl_Box(
-        0, 590, 1000, 60,
+        0, 640, 1100, 60,
         "Application is ready");
 
     status_->box(FL_FLAT_BOX);
     status_->color(0xDCE3EC00);
     status_->labelsize(14);
-    status_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    status_->align(
+        FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
     window_->end();
-
     window_->resizable(window_);
 
-    refreshTaskList();
+    // --------------------------------------------------
+    // Database connection
+    // --------------------------------------------------
+
+    const char *connectionString =
+        std::getenv("SMH_DB_CONNECTION");
+
+    if (connectionString == nullptr ||
+        std::string(connectionString).empty())
+    {
+        updateStatus(
+            "Database connection is not configured. "
+            "Set SMH_DB_CONNECTION.");
+    }
+    else
+    {
+        try
+        {
+            database_ = std::make_unique<Database>(
+                connectionString);
+
+            mediaRepository_ =
+                std::make_unique<MediaRepository>(
+                    *database_);
+
+            updateStatus(
+                "Connected to PostgreSQL database.");
+
+            showSection("All Media");
+        }
+        catch (const std::exception &error)
+        {
+            mediaRepository_.reset();
+            database_.reset();
+
+            const std::string message =
+                std::string("Database connection failed: ") +
+                error.what();
+
+            updateStatus(message.c_str());
+        }
+    }
 }
 
 MainWindow::~MainWindow()
@@ -190,11 +299,16 @@ MainWindow::~MainWindow()
     delete window_;
 }
 
+// --------------------------------------------------
+// Navigation
+// --------------------------------------------------
+
 void MainWindow::onNavigation(
     Fl_Widget *widget,
     void *data)
 {
-    auto *mainWindow = static_cast<MainWindow *>(data);
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
 
     mainWindow->showSection(widget->label());
 }
@@ -206,204 +320,318 @@ void MainWindow::showSection(const char *section)
         return;
     }
 
-    const std::string name(section);
+    activeSection_ = section;
 
-    if (name == "Processing tasks")
+    content_->hide();
+    mediaPanel_->hide();
+
+    if (activeSection_ == "Playlists")
     {
-        content_->hide();
-        taskPanel_->show();
+        content_->copy_label(
+            "PLAYLISTS\n\n"
+            "Create and manage your music and video playlists.\n\n"
+            "Playlist management will be added in the next stage.");
 
-        refreshTaskList();
+        content_->show();
+
+        updateStatus("Playlist section");
     }
     else
     {
-        taskPanel_->hide();
-        content_->show();
+        mediaPanel_->show();
 
-        if (name == "Medialibrary")
-        {
-            content_->copy_label(
-                "Media library\n\n"
-                "Your media files will appear here.");
-        }
-        else if (name == "Equipment")
-        {
-            content_->copy_label(
-                "Studio equipment\n\n"
-                "Equipment inventory will appear here.");
-        }
+        refreshMediaList();
+
+        updateStatus(activeSection_.c_str());
     }
-
-    updateStatus(section);
 
     window_->redraw();
 }
 
-void MainWindow::onAddTask(
+// --------------------------------------------------
+// Media filtering
+// --------------------------------------------------
+
+bool MainWindow::matchesCurrentFilter(
+    const MediaRecord &record) const
+{
+    const std::string extension =
+        record.file.getExtension();
+
+    if (activeSection_ == "All Media")
+    {
+        return true;
+    }
+
+    if (activeSection_ == "Photos")
+    {
+        return isPhotoExtension(extension);
+    }
+
+    if (activeSection_ == "Music")
+    {
+        return isAudioExtension(extension);
+    }
+
+    if (activeSection_ == "Videos")
+    {
+        return isVideoExtension(extension);
+    }
+
+    return false;
+}
+
+// --------------------------------------------------
+// Add media
+// --------------------------------------------------
+
+void MainWindow::onAddMedia(
     Fl_Widget *,
     void *data)
 {
-    auto *mainWindow = static_cast<MainWindow *>(data);
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
 
-    const char *description = mainWindow->taskInput_->value();
-
-    if (description == nullptr ||
-        std::string(description).empty())
+    if (!mainWindow->mediaRepository_)
     {
         mainWindow->updateStatus(
-            "Enter a task description first.");
+            "Database is not connected.");
+
+        return;
+    }
+
+    Fl_File_Chooser chooser(
+        ".",
+        "*",
+        Fl_File_Chooser::SINGLE,
+        "Select media file");
+
+    chooser.show();
+
+    while (chooser.shown())
+    {
+        Fl::wait();
+    }
+
+    const char *selectedPath = chooser.value();
+
+    if (selectedPath == nullptr)
+    {
+        mainWindow->updateStatus(
+            "Media selection cancelled.");
 
         return;
     }
 
     try
     {
-        const int id = mainWindow->taskManager_.addTask(
-            description);
+        const std::filesystem::path path(selectedPath);
 
-        mainWindow->taskInput_->value("");
+        if (!std::filesystem::exists(path) ||
+            !std::filesystem::is_regular_file(path))
+        {
+            mainWindow->updateStatus(
+                "Selected path is not a regular file.");
 
-        mainWindow->refreshTaskList();
+            return;
+        }
+
+        const std::uintmax_t fileSize =
+            std::filesystem::file_size(path);
+
+        MediaFile mediaFile(
+            path.filename().string(),
+            path.string(),
+            fileSize);
+
+        const std::int64_t id =
+            mainWindow->mediaRepository_->add(mediaFile);
+
+        mainWindow->refreshMediaList();
 
         const std::string message =
-            "Task #" + std::to_string(id) + " added.";
+            "Media added successfully. ID: " +
+            std::to_string(id);
 
         mainWindow->updateStatus(message.c_str());
     }
     catch (const std::exception &error)
     {
-        mainWindow->updateStatus(error.what());
+        const std::string message =
+            std::string("Failed to add media: ") +
+            error.what();
+
+        mainWindow->updateStatus(message.c_str());
     }
 }
 
-void MainWindow::onStartTask(
+// --------------------------------------------------
+// Refresh media
+// --------------------------------------------------
+
+void MainWindow::onRefreshMedia(
     Fl_Widget *,
     void *data)
 {
-    auto *mainWindow = static_cast<MainWindow *>(data);
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
 
-    if (!mainWindow->taskManager_.startNextTask())
+    mainWindow->refreshMediaList();
+}
+
+// --------------------------------------------------
+// Delete media record
+// --------------------------------------------------
+
+void MainWindow::onDeleteMedia(
+    Fl_Widget *,
+    void *data)
+{
+    auto *mainWindow =
+        static_cast<MainWindow *>(data);
+
+    if (!mainWindow->mediaRepository_)
     {
         mainWindow->updateStatus(
-            "No pending tasks in the queue.");
+            "Database is not connected.");
 
         return;
     }
 
-    mainWindow->refreshTaskList();
+    const int selected =
+        mainWindow->mediaBrowser_->value();
 
-    mainWindow->updateStatus(
-        "Next task started.");
-}
-
-void MainWindow::onCompleteTask(
-    Fl_Widget *,
-    void *data)
-{
-    auto *mainWindow = static_cast<MainWindow *>(data);
-
-    const std::vector<Task> tasks =
-        mainWindow->taskManager_.getAllTasks();
-
-    for (const Task &task : tasks)
+    if (selected <= 0 ||
+        static_cast<std::size_t>(selected) >
+            mainWindow->mediaRecords_.size())
     {
-        if (task.getStatus() == TaskStatus::Running)
-        {
-            mainWindow->taskManager_.completeTask(
-                task.getId());
+        mainWindow->updateStatus(
+            "Select a media file first.");
 
-            mainWindow->refreshTaskList();
+        return;
+    }
+
+    try
+    {
+        const MediaRecord &record =
+            mainWindow->mediaRecords_.at(
+                static_cast<std::size_t>(selected - 1));
+
+        const bool removed =
+            mainWindow->mediaRepository_->removeById(
+                record.id);
+
+        if (removed)
+        {
+            mainWindow->refreshMediaList();
 
             mainWindow->updateStatus(
-                "Task completed successfully.");
-
-            return;
+                "Media removed from library. "
+                "Original file remains on disk.");
         }
-    }
-
-    mainWindow->updateStatus(
-        "There are no running tasks.");
-}
-
-void MainWindow::onFailTask(
-    Fl_Widget *,
-    void *data)
-{
-    auto *mainWindow = static_cast<MainWindow *>(data);
-
-    const std::vector<Task> tasks =
-        mainWindow->taskManager_.getAllTasks();
-
-    for (const Task &task : tasks)
-    {
-        if (task.getStatus() == TaskStatus::Running)
+        else
         {
-            mainWindow->taskManager_.failTask(
-                task.getId());
-
-            mainWindow->refreshTaskList();
-
             mainWindow->updateStatus(
-                "Task marked as failed.");
-
-            return;
+                "Media record was not found.");
         }
     }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Failed to remove media: ") +
+            error.what();
 
-    mainWindow->updateStatus(
-        "There are no running tasks.");
+        mainWindow->updateStatus(message.c_str());
+    }
 }
 
-void MainWindow::refreshTaskList()
+// --------------------------------------------------
+// Load media library
+// --------------------------------------------------
+
+void MainWindow::refreshMediaList()
 {
-    std::ostringstream output;
+    mediaBrowser_->clear();
+    mediaRecords_.clear();
 
-    output << "ID    DESCRIPTION"
-           << "                         STATUS\n";
-
-    output << "------------------------------------------------"
-           << "----------------\n";
-
-    const std::vector<Task> tasks =
-        taskManager_.getAllTasks();
-
-    if (tasks.empty())
+    if (!mediaRepository_)
     {
-        output << "No tasks yet. Add your first task above.\n";
+        updateStatus(
+            "Media library unavailable: database is not connected.");
+
+        return;
     }
 
-    for (const Task &task : tasks)
+    try
     {
-        output << "#"
-               << task.getId()
-               << "    "
-               << task.getDescription()
-               << "    ["
-               << getStatusName(task.getStatus())
-               << "]\n";
+        const std::vector<MediaRecord> allRecords =
+            mediaRepository_->getAllRecords();
+
+        for (const MediaRecord &record : allRecords)
+        {
+            if (!matchesCurrentFilter(record))
+            {
+                continue;
+            }
+
+            mediaRecords_.push_back(record);
+
+            std::ostringstream item;
+
+            item << record.file.getName()
+                 << "    |    "
+                 << getMediaType(record.file.getExtension())
+                 << "    |    "
+                 << record.file.getExtension()
+                 << "    |    "
+                 << record.file.getSize()
+                 << " bytes";
+
+            mediaBrowser_->add(item.str().c_str());
+        }
+
+        if (mediaRecords_.empty())
+        {
+            const std::string message =
+                "No files in section: " + activeSection_;
+
+            updateStatus(message.c_str());
+        }
+        else
+        {
+            const std::string message =
+                activeSection_ + ": " +
+                std::to_string(mediaRecords_.size()) +
+                " file(s)";
+
+            updateStatus(message.c_str());
+        }
+
+        mediaBrowser_->redraw();
     }
+    catch (const std::exception &error)
+    {
+        const std::string message =
+            std::string("Failed to load media: ") +
+            error.what();
 
-    output << "\nTotal tasks: "
-           << taskManager_.getTotalCount()
-           << " | Pending: "
-           << taskManager_.getPendingCount()
-           << " | Running: "
-           << taskManager_.getRunningCount()
-           << " | Completed: "
-           << taskManager_.getCompletedCount()
-           << " | Failed: "
-           << taskManager_.getFailedCount();
-
-    taskList_->value(output.str().c_str());
-
-    taskList_->redraw();
+        updateStatus(message.c_str());
+    }
 }
+
+// --------------------------------------------------
+// Status
+// --------------------------------------------------
 
 void MainWindow::updateStatus(const char *message)
 {
     status_->copy_label(message);
     status_->redraw();
 }
+
+// --------------------------------------------------
+// Run application
+// --------------------------------------------------
 
 int MainWindow::run()
 {
